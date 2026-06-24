@@ -199,13 +199,6 @@ export function setCustomAgents(agents: CustomAgentDef[]): void {
   _cachedAgents = null; // invalidate cache
 }
 
-/**
- * Get current custom agent definitions.
- */
-export function getCustomAgentDefs(): CustomAgentDef[] {
-  return _customAgentDefs;
-}
-
 function tokenizeVersionCommand(command: string): string[] | null {
   if (!command || DISALLOWED_VERSION_COMMAND_CHARS.test(command)) {
     return null;
@@ -375,19 +368,4 @@ export function detectInstalledAgents(): CliAgentInfo[] {
 export function refreshAgentCache(): CliAgentInfo[] {
   _cachedAgents = null;
   return detectInstalledAgents();
-}
-
-/**
- * Get a specific agent by ID.
- */
-export function getAgentById(id: string): CliAgentInfo | undefined {
-  const agents = detectInstalledAgents();
-  return agents.find((a) => a.id === id);
-}
-
-/**
- * Get agents that are installed and available for ACP.
- */
-export function getAvailableAgents(): CliAgentInfo[] {
-  return detectInstalledAgents().filter((a) => a.installed);
 }

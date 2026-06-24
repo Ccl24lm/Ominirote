@@ -3,13 +3,24 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { restoreEnv, snapshotEnv } from "../helpers/env.ts";
 
 const TEST_DATA_DIR = fs.mkdtempSync(path.join(os.tmpdir(), "omniroute-cc-compatible-"));
+const ENV_NAMES = [
+  "ENABLE_CC_COMPATIBLE_PROVIDER",
+  "OMNIROUTE_ALLOW_PRIVATE_PROVIDER_URLS",
+  "INITIAL_PASSWORD",
+  "JWT_SECRET",
+];
+const originalEnv = snapshotEnv(ENV_NAMES);
 process.env.DATA_DIR = TEST_DATA_DIR;
+process.env.INITIAL_PASSWORD = "";
+delete process.env.JWT_SECRET;
 
 const core = await import("../../src/lib/db/core.ts");
 const compliance = await import("../../src/lib/compliance/index.ts");
 const providersDb = await import("../../src/lib/db/providers.ts");
+const settingsDb = await import("../../src/lib/db/settings.ts");
 const { DefaultExecutor } = await import("../../open-sse/executors/default.ts");
 const {
   buildClaudeCodeCompatibleRequest,
@@ -28,42 +39,28 @@ const providerNodesValidateRoute =
 const providerModelsRoute = await import("../../src/app/api/providers/[id]/models/route.ts");
 
 const originalFetch = globalThis.fetch;
-const originalFlag = process.env.ENABLE_CC_COMPATIBLE_PROVIDER;
-const originalAllowPrivateProviderUrls = process.env.OMNIROUTE_ALLOW_PRIVATE_PROVIDER_URLS;
 
 async function resetStorage() {
   core.resetDbInstance();
   fs.rmSync(TEST_DATA_DIR, { recursive: true, force: true });
   fs.mkdirSync(TEST_DATA_DIR, { recursive: true });
+  await settingsDb.updateSettings({ requireLogin: false });
 }
+
+await resetStorage();
 
 test.afterEach(async () => {
   globalThis.fetch = originalFetch;
-  if (originalFlag === undefined) {
-    delete process.env.ENABLE_CC_COMPATIBLE_PROVIDER;
-  } else {
-    process.env.ENABLE_CC_COMPATIBLE_PROVIDER = originalFlag;
-  }
-  if (originalAllowPrivateProviderUrls === undefined) {
-    delete process.env.OMNIROUTE_ALLOW_PRIVATE_PROVIDER_URLS;
-  } else {
-    process.env.OMNIROUTE_ALLOW_PRIVATE_PROVIDER_URLS = originalAllowPrivateProviderUrls;
-  }
+  restoreEnv(originalEnv, [
+    "ENABLE_CC_COMPATIBLE_PROVIDER",
+    "OMNIROUTE_ALLOW_PRIVATE_PROVIDER_URLS",
+  ]);
   await resetStorage();
 });
 
 test.after(() => {
   globalThis.fetch = originalFetch;
-  if (originalFlag === undefined) {
-    delete process.env.ENABLE_CC_COMPATIBLE_PROVIDER;
-  } else {
-    process.env.ENABLE_CC_COMPATIBLE_PROVIDER = originalFlag;
-  }
-  if (originalAllowPrivateProviderUrls === undefined) {
-    delete process.env.OMNIROUTE_ALLOW_PRIVATE_PROVIDER_URLS;
-  } else {
-    process.env.OMNIROUTE_ALLOW_PRIVATE_PROVIDER_URLS = originalAllowPrivateProviderUrls;
-  }
+  restoreEnv(originalEnv);
   core.resetDbInstance();
   fs.rmSync(TEST_DATA_DIR, { recursive: true, force: true });
 });

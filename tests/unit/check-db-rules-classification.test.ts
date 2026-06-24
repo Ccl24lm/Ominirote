@@ -99,9 +99,7 @@ const TYPE_ONLY = new Set(["_rowTypes"]);
 // They remain in INTENTIONALLY_INTERNAL for schema-reservation reasons.
 // Flag them but do NOT fail — a separate decision is needed to remove them.
 const DOCUMENTED_DEAD = new Set([
-  "discovery", // DEAD?: 0 importers; lib/discovery/index.ts is independent
   "pluginMetrics", // DEAD? (production): write path not yet wired (self-documented)
-  "prompts", // DEAD? (production): zero production callers; integration test only verifies interface shape
 ]);
 
 const SEARCH_ROOTS = [
@@ -121,7 +119,7 @@ test("INTENTIONALLY_INTERNAL is exported from check-db-rules.mjs", () => {
   assert.ok(INTENTIONALLY_INTERNAL.size > 0, "INTENTIONALLY_INTERNAL must not be empty");
 });
 
-test("INTENTIONALLY_INTERNAL contains the expected 29 audited modules", () => {
+test("INTENTIONALLY_INTERNAL contains the expected 27 audited modules", () => {
   const expected = [
     "_rowTypes",
     "accessTokens",
@@ -133,7 +131,6 @@ test("INTENTIONALLY_INTERNAL contains the expected 29 audited modules", () => {
     "commandCodeAuth",
     "compression",
     "detailedLogs",
-    "discovery",
     "domainState",
     "encryption",
     "healthCheck",
@@ -142,7 +139,6 @@ test("INTENTIONALLY_INTERNAL contains the expected 29 audited modules", () => {
     "notion",
     "obsidian",
     "pluginMetrics",
-    "prompts",
     "providerNodeSelect",
     "providerStats",
     "recovery",

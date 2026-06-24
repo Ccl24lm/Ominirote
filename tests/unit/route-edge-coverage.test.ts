@@ -3,9 +3,24 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { restoreEnv, snapshotEnv } from "../helpers/env.ts";
 import { makeManagementSessionRequest } from "../helpers/managementSession.ts";
+import {
+  withPrepareFailure as withPrepareFailureOnDb,
+  withPrepareOverride as withPrepareOverrideOnDb,
+} from "../helpers/prepareOverride.ts";
 
 const TEST_DATA_DIR = fs.mkdtempSync(path.join(os.tmpdir(), "omniroute-route-edges-"));
+const ENV_NAMES = [
+  "DATA_DIR",
+  "API_KEY_SECRET",
+  "CLOUD_URL",
+  "INITIAL_PASSWORD",
+  "JWT_SECRET",
+  "REQUIRE_API_KEY",
+  "ENABLE_SOCKS5_PROXY",
+];
+const originalEnv = snapshotEnv(ENV_NAMES);
 process.env.DATA_DIR = TEST_DATA_DIR;
 process.env.API_KEY_SECRET = "test-api-key-secret";
 process.env.CLOUD_URL = "http://cloud.example";
@@ -32,6 +47,7 @@ const MACHINE_ID = "1234567890abcdef";
 async function resetStorage() {
   delete process.env.ALLOW_API_KEY_REVEAL;
   delete process.env.INITIAL_PASSWORD;
+  delete process.env.JWT_SECRET;
   delete process.env.REQUIRE_API_KEY;
   delete process.env.ENABLE_SOCKS5_PROXY;
 
@@ -39,6 +55,7 @@ async function resetStorage() {
   apiKeysDb.resetApiKeyState();
   fs.rmSync(TEST_DATA_DIR, { recursive: true, force: true });
   fs.mkdirSync(TEST_DATA_DIR, { recursive: true });
+  await localDb.updateSettings({ requireLogin: false });
 }
 
 async function enableManagementAuth() {
@@ -57,6 +74,9 @@ function makeRequest(url, { method = "GET", token, body, headers } = {}) {
   }
   if (body !== undefined && !requestHeaders.has("content-type")) {
     requestHeaders.set("content-type", "application/json");
+  }
+  if (!requestHeaders.has("x-omniroute-peer-locality")) {
+    requestHeaders.set("x-omniroute-peer-locality", "loopback");
   }
 
   return new Request(url, {
@@ -88,44 +108,11 @@ async function seedOpenAIConnection({
 }
 
 async function withPrepareFailure(match, message, fn) {
-  const db = core.getDbInstance();
-  const originalPrepare = db.prepare.bind(db);
-
-  db.prepare = (sql, ...args) => {
-    const sqlText = String(sql);
-    const matched = typeof match === "function" ? match(sqlText) : sqlText.includes(match);
-    if (matched) {
-      throw new Error(message);
-    }
-    return originalPrepare(sql, ...args);
-  };
-
-  try {
-    return await fn();
-  } finally {
-    db.prepare = originalPrepare;
-  }
+  return withPrepareFailureOnDb(core.getDbInstance(), match, message, fn);
 }
 
 async function withPrepareOverride(match, override, fn) {
-  const db = core.getDbInstance();
-  const originalPrepare = db.prepare.bind(db);
-
-  db.prepare = (sql, ...args) => {
-    const sqlText = String(sql);
-    const matched = typeof match === "function" ? match(sqlText) : sqlText.includes(match);
-    const statement = originalPrepare(sql, ...args);
-    if (!matched) {
-      return statement;
-    }
-    return override({ sqlText, statement, args });
-  };
-
-  try {
-    return await fn();
-  } finally {
-    db.prepare = originalPrepare;
-  }
+  return withPrepareOverrideOnDb(core.getDbInstance(), match, override, fn);
 }
 
 test.beforeEach(async () => {
@@ -135,6 +122,7 @@ test.beforeEach(async () => {
 test.after(async () => {
   await resetStorage();
   fs.rmSync(TEST_DATA_DIR, { recursive: true, force: true });
+  restoreEnv(originalEnv);
 });
 
 test("api keys route covers auth, create, masking, pagination fallback and cloud sync", async () => {
